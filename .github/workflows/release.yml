@@ -1,0 +1,100 @@
+# Builds YonDownloader on a real Windows machine and publishes a GitHub Release
+# whenever main has a version in package.json that hasn't been released yet.
+# To ship a new version: bump "version" in package.json, add release-notes/v<version>.md, merge to main.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Code signing turns on automatically once these repository secrets exist (see docs/CODE_SIGNING.md).
+      HAS_CERT: ${{ secrets.CSC_LINK != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check whether this version is already released
+        id: v
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" > /dev/null 2>&1; then
+            echo "v$V already released, nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install
+        if: steps.v.outputs.skip == 'false'
+        run: npm ci
+
+      - name: Typecheck and test
+        if: steps.v.outputs.skip == 'false'
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build app
+        if: steps.v.outputs.skip == 'false'
+        run: npm run build
+
+      - name: Package (unsigned)
+        if: steps.v.outputs.skip == 'false' && env.HAS_CERT != 'true'
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: Package (signed)
+        if: steps.v.outputs.skip == 'false' && env.HAS_CERT == 'true'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: Smoke test the packaged app
+        if: steps.v.outputs.skip == 'false'
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'smoke.txt'
+          $env:YON_SMOKE_TEST = $out
+          $exe = Join-Path $PWD 'release\win-unpacked\YonDownloader.exe'
+          $p = Start-Process -FilePath $exe -PassThru
+          for ($i = 0; $i -lt 60 -and -not (Test-Path $out); $i++) { Start-Sleep -Seconds 1 }
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+          if (-not (Test-Path $out)) { throw 'The app did not start within 60 seconds' }
+          $result = Get-Content $out
+          Write-Host "Smoke test: $result"
+          if ($result -notlike 'ok*') { throw "The app started but the UI did not render: $result" }
+
+      - name: Publish GitHub Release
+        if: steps.v.outputs.skip == 'false'
+        shell: bash
+        run: |
+          V='${{ steps.v.outputs.version }}'
+          NOTES="release-notes/v$V.md"
+          if [ -f "$NOTES" ]; then NOTE_ARGS=(--notes-file "$NOTES"); else NOTE_ARGS=(--generate-notes); fi
+          FILES=("release/YonDownloader-Setup-$V.exe" "release/YonDownloader-$V-win-x64-portable.zip")
+          # latest.yml + blockmap let installed copies update themselves (electron-updater)
+          for f in "release/latest.yml" "release/YonDownloader-Setup-$V.exe.blockmap"; do
+            if [ -f "$f" ]; then FILES+=("$f"); else echo "::warning::$f was not produced; in-app updates won't see this release"; fi
+          done
+          ls -la release
+          gh release create "v$V" "${FILES[@]}" \
+            --title "YonDownloader $V" --target "$GITHUB_SHA" "${NOTE_ARGS[@]}"

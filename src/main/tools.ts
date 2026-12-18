@@ -62,10 +62,12 @@ async function downloadFile(url: string, dest: string, onProgress: Progress): Pr
   fs.renameSync(tmp, dest);
 }
 
-function run(cmd: string, args: string[]): Promise<{ code: number; out: string }> {
+function run(cmd: string, args: string[], timeoutMs = 0): Promise<{ code: number; out: string }> {
   return new Promise((resolve) => {
     let out = '';
     const p = spawn(cmd, args, { windowsHide: true });
+    const timer = timeoutMs ? setTimeout(() => { out += '\nTimed out'; p.kill(); }, timeoutMs) : null;
+    p.on('close', () => timer && clearTimeout(timer));
     p.stdout.on('data', (d) => (out += d.toString()));
     p.stderr.on('data', (d) => (out += d.toString()));
     p.on('error', (e) => resolve({ code: -1, out: String(e) }));
@@ -126,13 +128,15 @@ export async function installFfmpeg(onProgress: Progress): Promise<void> {
 }
 
 export async function ytdlpVersion(): Promise<string> {
-  const r = await run(ytdlpPath(), ['--version']);
+  const r = await run(ytdlpPath(), ['--version'], 30_000);
   return r.code === 0 ? r.out.trim().split(/\r?\n/)[0] : '';
 }
 
 /** Self-update via yt-dlp's own updater; returns its output. */
 export async function updateYtdlp(): Promise<string> {
-  const r = await run(ytdlpPath(), ['-U']);
+  // pip-installed or packaged yt-dlp builds can't self-update; that's not an error worth showing
+  if (!fs.existsSync(ytdlpPath())) throw new Error('yt-dlp is not installed');
+  const r = await run(ytdlpPath(), ['-U'], 120_000);
   if (r.code !== 0) throw new Error(r.out.trim().split(/\r?\n/).pop() || 'Update failed');
   return r.out;
 }
