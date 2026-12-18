@@ -133,6 +133,10 @@ export interface BuildArgsInput extends CommonOpts {
   subLangs?: string;
   embedThumbnail?: boolean;
   rateLimit?: RateLimit;
+  /** write title/channel/date tags into videos: costs a full extra rewrite of the file */
+  embedMetadata?: boolean;
+  /** re-encode around clip cut points for frame-exact clips (slow) */
+  preciseClips?: boolean;
   filenamePreset?: FilenamePreset;
   customTemplate?: string;
 }
@@ -162,11 +166,13 @@ export function buildArgs(o: BuildArgsInput): string[] {
     '-o', output,
     '--progress-template',
     `download:${MARK.progress}|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress.fragment_index)s|%(progress.fragment_count)s`,
-    '--print', `before_dl:${MARK.start}|%(playlist_index|0)s|%(n_entries|0)s|%(title)s`,
+    '--print', `before_dl:${MARK.start}|%(playlist_index|0)s|%(n_entries|0)s|%(format_id|)s|%(title)s`,
     '--print', `after_move:${MARK.file}|%(filepath)s`,
     '--retries', '10',
     '--fragment-retries', '10',
-    '--concurrent-fragments', '4',
+    // yt-dlp applies the speed limit to each fragment thread, so 4 threads at "2 MB/s" really used 8 MB/s.
+    // With a limit set, one thread keeps the cap honest.
+    '--concurrent-fragments', o.rateLimit ? '1' : '4',
   ];
 
   args.push(o.playlist ? '--yes-playlist' : '--no-playlist');
@@ -181,14 +187,21 @@ export function buildArgs(o: BuildArgsInput): string[] {
   } else {
     // -S sorts formats: highest resolution (capped if chosen), then fps, then h264/mp4 for compatibility.
     const capped = /^\d+$/.test(o.format) ? `res:${o.format}` : 'res';
-    args.push('-f', 'bv*+ba/b', '-S', `${capped},fps,vcodec:h264,ext:mp4:m4a`, '--merge-output-format', 'mp4', '--embed-metadata');
+    args.push('-f', 'bv*+ba/b', '-S', `${capped},fps,vcodec:h264,ext:mp4:m4a`, '--merge-output-format', 'mp4');
+    // Tags are written by a separate ffmpeg pass that copies the whole file again,
+    // which was the slowest part of processing in testing. MP3s are small, so they always get tags.
+    if (o.embedMetadata) args.push('--embed-metadata');
     if (o.embedSubs) {
       args.push('--embed-subs', '--sub-langs', (o.subLangs || 'en.*').replace(/\s+/g, ''));
     }
   }
   if (o.embedThumbnail) args.push('--embed-thumbnail');
 
-  if (section) args.push('--download-sections', section, '--force-keyframes-at-cuts');
+  if (section) {
+    args.push('--download-sections', section);
+    // Fast cuts start at the nearest keyframe (can be a few seconds early) without re-encoding.
+    if (o.preciseClips) args.push('--force-keyframes-at-cuts');
+  }
 
   args.push('--', o.url);
   return args;
@@ -254,7 +267,7 @@ function num(s: string | undefined): number {
 
 export type ParsedLine =
   | { kind: 'progress'; downloaded: number; total: number; speed: number; eta: number; percent: number }
-  | { kind: 'start'; index: number; count: number; title: string }
+  | { kind: 'start'; index: number; count: number; streams: number; title: string }
   | { kind: 'file'; path: string }
   | { kind: 'postprocess'; text: string }
   | { kind: 'error'; text: string }
@@ -290,11 +303,14 @@ export function parseLine(raw: string): ParsedLine {
     const parts = line.split('|');
     const index = num(parts[1]);
     const count = num(parts[2]);
+    const formatId = parts[3] ?? '';
     return {
       kind: 'start',
       index: Number.isFinite(index) ? index : 0,
       count: Number.isFinite(count) ? count : 0,
-      title: parts.slice(3).join('|'),
+      // "137+140" = separate video and audio streams, downloaded one after the other
+      streams: formatId && formatId !== 'NA' ? formatId.split('+').length : 1,
+      title: parts.slice(4).join('|'),
     };
   }
 

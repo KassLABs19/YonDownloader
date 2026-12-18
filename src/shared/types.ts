@@ -22,6 +22,10 @@ export interface Settings {
   embedSubs: boolean;
   subLangs: string;
   embedThumbnail: boolean;
+  /** title/channel/date tags in videos (MP3s always get them) */
+  embedMetadata: boolean;
+  /** frame-exact clip cuts (re-encodes, slower) vs fast keyframe cuts */
+  preciseClips: boolean;
   rateLimit: RateLimit;
   filenamePreset: FilenamePreset;
   customTemplate: string;
@@ -74,6 +78,9 @@ export interface Job {
   totalBytes: number;
   speed: number; // bytes/sec
   eta: number; // seconds, -1 unknown
+  /** streams in the current item (2 = video then audio) and which one is downloading */
+  streams: number;
+  streamIndex: number;
   playlistIndex: number; // 0 if not a playlist
   playlistCount: number;
   completedItems: number;

@@ -78,8 +78,13 @@ export class DownloadQueue extends EventEmitter {
     return urls.length;
   }
 
+  /**
+   * Jobs using a download slot. A single video that has finished downloading and is only being
+   * processed (merged/converted by ffmpeg) frees its slot so the next download can start meanwhile.
+   * Playlists keep their slot because they go on to download the next item.
+   */
   private running(): number {
-    return this.jobs.filter((j) => ACTIVE.has(j.status)).length;
+    return this.jobs.filter((j) => j.status === 'starting' || j.status === 'downloading' || (j.status === 'processing' && j.playlist)).length;
   }
 
   pump() {
@@ -202,6 +207,8 @@ export class DownloadQueue extends EventEmitter {
       subLangs: s.subLangs,
       embedThumbnail: s.embedThumbnail,
       rateLimit: s.rateLimit,
+      embedMetadata: s.embedMetadata,
+      preciseClips: s.preciseClips,
       filenamePreset: s.filenamePreset,
       customTemplate: s.customTemplate,
     });
@@ -221,6 +228,7 @@ export class DownloadQueue extends EventEmitter {
     const errors: string[] = [];
     const tail: string[] = [];
     let lastEmit = 0;
+    let lastPct = 0;
     const throttled = () => {
       const now = Date.now();
       if (now - lastEmit > 250) {
@@ -238,11 +246,32 @@ export class DownloadQueue extends EventEmitter {
           if (p.count <= 1 && p.title) job.title = p.title;
           job.status = 'downloading';
           job.percent = 0;
+          job.streams = p.streams;
+          job.streamIndex = 0;
+          lastPct = 0;
           this.changed();
           break;
         case 'progress':
-          // 100% with no saved file yet means ffmpeg is merging/converting
-          job.status = p.percent >= 100 ? 'processing' : 'downloading';
+          if (p.percent >= 100 && lastPct < 100) {
+            // one stream finished (e.g. the video); the next one (audio) starts from 0%
+            job.streamIndex++;
+            if (job.streamIndex >= job.streams) {
+              job.status = 'processing'; // everything downloaded; ffmpeg takes over
+              job.percent = 100;
+              lastPct = 100;
+              this.changed();
+              this.pump(); // free the slot for the next download right away
+              break;
+            }
+            job.status = 'downloading';
+            job.percent = 0;
+            lastPct = 100; // ignore repeated 100% lines for the stream that just finished
+            this.changed(); // show "Downloading audio" straight away
+            break;
+          }
+          if (p.percent >= 0) lastPct = p.percent;
+          if (job.status === 'processing' && p.percent >= 100) break;
+          job.status = 'downloading';
           if (p.percent >= 0) job.percent = p.percent;
           job.downloadedBytes = p.downloaded;
           job.totalBytes = p.total;
@@ -414,6 +443,8 @@ export function blankJob(url: string): Job {
     totalBytes: 0,
     speed: 0,
     eta: -1,
+    streams: 1,
+    streamIndex: 0,
     playlistIndex: 0,
     playlistCount: 0,
     completedItems: 0,
