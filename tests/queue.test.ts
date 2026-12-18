@@ -24,16 +24,23 @@ if (a.includes('-J')) {
 const dir = a[a.indexOf('-P') + 1];
 const ext = a.includes('-x') ? 'mp3' : 'mp4';
 const name = 'Clip ' + url.split('/').pop() + '.' + ext;
-console.log('YONS|0|0|Clip');
-for (const p of [25, 50, 100]) console.log('YONP|' + p + '|100|NA|1000|1|NA|NA');
-fs.mkdirSync(dir, { recursive: true });
-fs.writeFileSync(path.join(dir, name), 'data');
-console.log('YONF|' + path.join(dir, name));
+const slow = url.includes('slow');
+console.log('YONS|0|0|137+140|Clip');
+// video stream, then audio stream, like YouTube
+for (const p of [25, 50, 100, 100]) console.log('YONP|' + p + '|100|NA|1000|1|NA|NA');
+for (const p of [50, 100]) console.log('YONP|' + p + '|100|NA|1000|1|NA|NA');
+// "ffmpeg processing" takes a while for slow links
+setTimeout(() => {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, name), 'data');
+  console.log('YONF|' + path.join(dir, name));
+}, slow ? 1500 : 0);
 `;
 
 const settings: Settings = {
   outputDir: out, format: '720', playlist: false, cookies: 'none', concurrency: 2, closeToTray: true,
   reviewBeforeDownload: true, watchClipboard: false, embedSubs: false, subLangs: 'en.*', embedThumbnail: false,
+  embedMetadata: false, preciseClips: false,
   rateLimit: '', filenamePreset: 'smart', customTemplate: '', autoUpdateYtdlp: false, lastYtdlpCheck: 0,
 };
 
@@ -70,6 +77,24 @@ describe.skipIf(isWin)('DownloadQueue', () => {
     expect(q.startReviewed(job.id)).toBe('');
     await waitFor(q, (j) => j[0].status === 'done');
     expect(fs.existsSync(path.join(out, 'Clip a.mp4'))).toBe(true);
+  });
+
+  it('a video being processed frees its slot so the next download starts', async () => {
+    const before = settings.concurrency;
+    settings.concurrency = 1;
+    const q = makeQueue();
+    const seen: string[] = [];
+    q.on('change', () => {
+      const [a, b] = q.jobs;
+      if (a?.status === 'downloading') seen.push(`a:${a.streamIndex}/${a.streams}`);
+      if (a?.status === 'processing' && b && ['starting', 'downloading'].includes(b.status)) seen.push('overlap');
+    });
+    q.setReady(true);
+    q.add(['https://example.com/slow1', 'https://example.com/slow2'], true);
+    await waitFor(q, (j) => j.every((x) => x.status === 'done'), 10000);
+    settings.concurrency = before;
+    expect(seen).toContain('overlap');
+    expect(seen.some((x) => x.startsWith('a:1/2'))).toBe(true); // second stream (audio) was reported
   });
 
   it('quick adds skip review', async () => {

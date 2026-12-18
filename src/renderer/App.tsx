@@ -72,6 +72,20 @@ const STATUS_LABEL: Record<Job['status'], string> = {
 };
 
 const ACTIVE = ['starting', 'downloading', 'processing'];
+
+/** "Downloading video" → "Downloading audio" → "Processing…" instead of a bar that seems to restart. */
+const isClip = (j: Job) => !!(j.clipStart || j.clipEnd) && !j.info?.isPlaylist;
+
+function stageLabel(j: Job): string {
+  // clip downloads are handled by ffmpeg, which doesn't report a percentage
+  if (j.status === 'downloading' && isClip(j) && j.percent === 0) return 'Downloading clip…';
+  if (j.status === 'downloading' && j.streams > 1) {
+    if (j.streams === 2) return j.streamIndex === 0 ? 'Downloading video' : 'Downloading audio';
+    return `Downloading part ${Math.min(j.streamIndex + 1, j.streams)}/${j.streams}`;
+  }
+  if (j.status === 'processing') return j.format === 'mp3' ? 'Converting to MP3…' : 'Processing…';
+  return STATUS_LABEL[j.status];
+}
 const FINISHED = ['done', 'error', 'cancelled'];
 
 export function App() {
@@ -320,6 +334,7 @@ function ReviewCard({ j }: { j: Job }) {
                 onChange={(e) => edit({ clipEnd: e.target.value })} />
             </label>
             {clipProblem && <span className="warn">{clipProblem}</span>}
+            {!clipProblem && !isPl && (j.clipStart || j.clipEnd) && <ClipHint />}
           </div>
         )}
       </div>
@@ -329,6 +344,13 @@ function ReviewCard({ j }: { j: Job }) {
       </div>
     </div>
   );
+}
+
+function ClipHint() {
+  const [precise, setPrecise] = useState<boolean | null>(null);
+  useEffect(() => { yon.getState().then((st) => setPrecise(st.settings.preciseClips)); }, []);
+  if (precise === null) return null;
+  return <span className="muted small">{precise ? 'precise cut (slower)' : 'fast cut: may start a few seconds early'}</span>;
 }
 
 function JobRow({ j }: { j: Job }) {
@@ -352,15 +374,17 @@ function JobRow({ j }: { j: Job }) {
       <div className="job-main">
         <div className="job-title" title={j.url}>{j.title}</div>
         <div className="job-meta">
-          <span className={`pill ${j.status}`}>{STATUS_LABEL[j.status]}</span>
+          <span className={`pill ${j.status}`}>{stageLabel(j)}</span>
           <span className="pill fmt">{fmtLabel(j.format)}</span>
           {j.playlist && <span className="pill fmt">Playlist</span>}
           <span className="muted">{details.join(' · ')}</span>
         </div>
         {(active || j.status === 'analyzing') && (
           <div className="bar">
-            <div className={j.status !== 'downloading' ? 'indeterminate' : ''}
-              style={{ width: j.status !== 'downloading' ? '30%' : `${Math.max(0, j.percent)}%` }} />
+            {(() => {
+              const unknown = j.status !== 'downloading' || (isClip(j) && j.percent === 0);
+              return <div className={unknown ? 'indeterminate' : ''} style={{ width: unknown ? '30%' : `${Math.max(0, j.percent)}%` }} />;
+            })()}
           </div>
         )}
         {j.error && <pre className="job-error">{j.error}</pre>}
@@ -417,6 +441,14 @@ function SettingsPanel({ settings }: { settings: Settings }) {
         <label className="check">
           <input type="checkbox" checked={settings.embedThumbnail} onChange={(e) => set({ embedThumbnail: e.target.checked })} />
           <span>Embed thumbnail (cover art)</span>
+        </label>
+        <label className="check" title="Writes title, channel and date into video files. This copies the whole file once more, so big videos take noticeably longer to finish. MP3s always get these tags.">
+          <input type="checkbox" checked={settings.embedMetadata} onChange={(e) => set({ embedMetadata: e.target.checked })} />
+          <span>Video tags: title, channel, date <span className="muted small">(slower)</span></span>
+        </label>
+        <label className="check" title="Off: clips are cut instantly at the nearest keyframe and may start a few seconds early. On: clips start exactly on time but are re-encoded, which is much slower.">
+          <input type="checkbox" checked={settings.preciseClips} onChange={(e) => set({ preciseClips: e.target.checked })} />
+          <span>Precise clip cuts <span className="muted small">(slower)</span></span>
         </label>
 
         <label title="Cap download speed so streaming and games stay smooth">

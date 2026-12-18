@@ -89,12 +89,24 @@ describe('buildArgs', () => {
     expect(valueAfter(a, '--sub-langs')).toBe('en.*,am');
     expect(a).toContain('--embed-thumbnail');
     expect(valueAfter(a, '-r')).toBe('2M');
+    expect(valueAfter(a, '--concurrent-fragments')).toBe('1'); // limit is per thread in yt-dlp
+    expect(valueAfter(buildArgs({ ...base, format: 'best' }), '--concurrent-fragments')).toBe('4');
     expect(valueAfter(a, '--cookies-from-browser')).toBe('firefox');
+  });
+  it('video tags are opt-in (extra full-file pass); MP3 always gets them', () => {
+    expect(buildArgs({ ...base, format: 'best' })).not.toContain('--embed-metadata');
+    expect(buildArgs({ ...base, format: 'best', embedMetadata: true })).toContain('--embed-metadata');
+    expect(buildArgs({ ...base, format: 'mp3' })).toContain('--embed-metadata');
+  });
+  it('clips cut fast unless precise is on', () => {
+    const fast = buildArgs({ ...base, format: 'best', clipStart: '5', clipEnd: '12' });
+    expect(fast).not.toContain('--force-keyframes-at-cuts');
+    const precise = buildArgs({ ...base, format: 'best', clipStart: '5', clipEnd: '12', preciseClips: true });
+    expect(precise).toContain('--force-keyframes-at-cuts');
   });
   it('clips get a section and their own file name', () => {
     const a = buildArgs({ ...base, format: 'best', clipStart: '0:05', clipEnd: '0:12', info: info() });
     expect(valueAfter(a, '--download-sections')).toBe('*5-12');
-    expect(a).toContain('--force-keyframes-at-cuts');
     expect(valueAfter(a, '-o')).toBe('%(title).150B [%(id)s] (clip 0.05-0.12).%(ext)s');
   });
   it('playlists go into their own folder, numbered, never clipped', () => {
@@ -153,7 +165,9 @@ describe('progress parsing', () => {
     expect(parseLine('YONP|NA|NA|NA|NA|NA|3|12')).toMatchObject({ percent: 25 });
   });
   it('parses start, file, error, postprocess', () => {
-    expect(parseLine('YONS|3|20|A | B')).toEqual({ kind: 'start', index: 3, count: 20, title: 'A | B' });
+    expect(parseLine('YONS|3|20|137+140|A | B')).toEqual({ kind: 'start', index: 3, count: 20, streams: 2, title: 'A | B' });
+    expect(parseLine('YONS|0|0|18|One')).toMatchObject({ streams: 1, title: 'One' });
+    expect(parseLine('YONS|0|0|NA|One')).toMatchObject({ streams: 1 });
     expect(parseLine('YONF|C:\\Out\\a.mp4\r')).toEqual({ kind: 'file', path: 'C:\\Out\\a.mp4' });
     expect(parseLine('ERROR: [youtube] x: Video unavailable')).toMatchObject({ kind: 'error' });
     expect(parseLine('[Merger] Merging formats into "a.mp4"').kind).toBe('postprocess');

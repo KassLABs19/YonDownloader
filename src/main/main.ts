@@ -41,6 +41,8 @@ function defaultSettings(): Settings {
     embedSubs: false,
     subLangs: 'en.*',
     embedThumbnail: true,
+    embedMetadata: false,
+    preciseClips: false,
     rateLimit: '',
     filenamePreset: 'smart',
     customTemplate: '%(uploader)s - %(title)s',
@@ -336,7 +338,7 @@ async function pollClipboard() {
 // ---------- IPC ----------
 const SETTABLE: (keyof Settings)[] = [
   'format', 'playlist', 'cookies', 'concurrency', 'closeToTray', 'reviewBeforeDownload', 'watchClipboard',
-  'embedSubs', 'subLangs', 'embedThumbnail', 'rateLimit', 'filenamePreset', 'customTemplate', 'autoUpdateYtdlp',
+  'embedSubs', 'subLangs', 'embedThumbnail', 'embedMetadata', 'preciseClips', 'rateLimit', 'filenamePreset', 'customTemplate', 'autoUpdateYtdlp',
 ];
 
 function registerIpc() {
