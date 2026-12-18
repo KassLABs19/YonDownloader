@@ -19,7 +19,7 @@ body {
   user-select: none;
 }
 .boot { padding: 24px; color: var(--muted); }
-.app { display: flex; flex-direction: column; height: 100%; padding: 16px 18px; gap: 12px; }
+.app { display: flex; flex-direction: column; height: 100%; padding: 14px 18px; gap: 10px; }
 .muted { color: var(--muted); }
 
 header { display: flex; align-items: center; justify-content: space-between; }
@@ -45,7 +45,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-
 
 .input { display: flex; flex-direction: column; gap: 8px; }
 textarea {
-  width: 100%; height: 92px; resize: vertical; min-height: 60px; max-height: 260px;
+  width: 100%; height: 70px; resize: vertical; min-height: 52px; max-height: 260px;
   background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px;
   padding: 10px 12px; font: 13px/1.5 Consolas, "Cascadia Mono", monospace; user-select: text;
 }
@@ -67,18 +67,16 @@ select {
 }
 select option { background: #111; color: #fff; }
 input[type=checkbox] { accent-color: #fff; width: 15px; height: 15px; }
-.folder { display: flex; align-items: center; gap: 6px; margin-left: auto; min-width: 0; flex: 1 1 260px; justify-content: flex-end; }
+.folder { display: flex; align-items: center; gap: 6px; margin-left: auto; min-width: 0; flex: 1 1 200px; justify-content: flex-end; }
 .folder .path { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
-.queue-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
-.queue-head .muted { font-weight: 400; font-size: 12px; }
-.queue { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
-.queue::-webkit-scrollbar { width: 8px; }
-.queue::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 4px; }
+.list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; min-height: 120px; }
+.list::-webkit-scrollbar, .review::-webkit-scrollbar { width: 8px; }
+.list::-webkit-scrollbar-thumb, .review::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 4px; }
 .empty { color: #6b6b6b; text-align: center; padding: 40px 10px; border: 1px dashed var(--line); border-radius: 10px; }
 kbd { background: #1a1a1a; border: 1px solid #333; border-radius: 4px; padding: 1px 5px; font-size: 12px; color: #ccc; }
 
-.job { display: flex; gap: 12px; align-items: flex-start; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.job { display: flex; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .job.error { border-color: #3d1d1d; }
 .job-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .job-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
@@ -95,3 +93,45 @@ kbd { background: #1a1a1a; border: 1px solid #333; border-radius: 4px; padding: 
 .bar > div { height: 100%; background: #fff; border-radius: 3px; transition: width .25s linear; }
 .bar > div.indeterminate { position: absolute; animation: slide 1.2s ease-in-out infinite; }
 @keyframes slide { 0% { left: -30%; } 100% { left: 100%; } }
+
+.ver { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 2px; }
+.small { font-size: 11px; }
+.banner { display: flex; align-items: center; gap: 12px; background: #101010; border: 1px solid #3a3a3a; border-radius: 10px; padding: 9px 12px; }
+.banner span { flex: 1; }
+
+.settings { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.settings-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 18px; }
+.settings label { display: flex; align-items: center; gap: 7px; font-size: 13px; flex-wrap: wrap; }
+.settings label > span:first-child { color: var(--muted); }
+.settings label.check > span { color: var(--text); }
+input.text, input.time {
+  font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line);
+  border-radius: 7px; padding: 5px 8px; user-select: text; min-width: 0;
+}
+input.text { width: 120px; }
+input.text.wide { width: 260px; }
+input.time { width: 74px; text-align: center; font-family: Consolas, monospace; }
+input:disabled { opacity: .4; }
+
+.review { display: flex; flex-direction: column; gap: 8px; max-height: 42vh; overflow-y: auto; padding-right: 4px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+.section-head .muted { font-weight: 400; font-size: 12px; }
+.card { display: flex; gap: 12px; align-items: center; background: var(--panel); border: 1px solid #333; border-radius: 10px; padding: 10px 12px; }
+.card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.card-controls { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; font-size: 13px; }
+.card-controls label { display: flex; align-items: center; gap: 6px; }
+.card-controls label > span:first-child { color: var(--muted); }
+.warn { color: var(--warn); font-size: 12px; }
+
+.thumb { position: relative; width: 128px; height: 72px; flex: none; border-radius: 7px; overflow: hidden; background: #161616; display: grid; place-items: center; color: #555; font-size: 22px; border: 1px solid var(--line); }
+.thumb.small { width: 80px; height: 45px; font-size: 16px; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb em { position: absolute; right: 4px; bottom: 3px; font-style: normal; font-size: 10px; background: rgba(0,0,0,.8); color: #fff; padding: 0 4px; border-radius: 3px; }
+
+.tabs { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.tabs > button:not(.ghost) { background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 7px 12px; font-weight: 600; color: var(--muted); }
+.tabs > button.on { color: var(--text); border-bottom-color: #fff; }
+.tabs > button .muted { font-weight: 400; font-size: 12px; margin-left: 4px; }
+.tabs .spacer { flex: 1; }
+.tabs > button.ghost { margin-bottom: 4px; }
+.pill.analyzing, .pill.review { color: #fff; border-color: #555; }
